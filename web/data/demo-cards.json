@@ -1,0 +1,88 @@
+[
+  {
+    "id": "demo-py-1",
+    "theme": "Python",
+    "type": "code",
+    "question": "Comment créer une liste des carrés de 0 à 9 en une ligne ?",
+    "answer": "carres = [x ** 2 for x in range(10)]"
+  },
+  {
+    "id": "demo-py-2",
+    "theme": "Python",
+    "type": "code",
+    "question": "Que renvoie ce code ?\n```\nd = {'a': 1}\nprint(d.get('b', 0))\n```",
+    "answer": "0  # get() renvoie la valeur par défaut si la clé est absente"
+  },
+  {
+    "id": "demo-py-3",
+    "theme": "Python",
+    "type": "texte",
+    "question": "Pourquoi une liste ne peut-elle pas être une clé de dictionnaire ?",
+    "answer": "Parce qu'elle est mutable, donc non hachable : son hash pourrait changer après insertion."
+  },
+  {
+    "id": "demo-py-4",
+    "theme": "Python",
+    "type": "code",
+    "question": "Comment ouvrir un fichier en lecture en garantissant sa fermeture ?",
+    "answer": "with open('notes.txt', encoding='utf-8') as f:\n    contenu = f.read()"
+  },
+  {
+    "id": "demo-dj-1",
+    "theme": "Django",
+    "type": "code",
+    "question": "Étape 1 — Quelle commande crée un projet Django nommé « site » ?",
+    "answer": "django-admin startproject site",
+    "next_card_id": "demo-dj-2"
+  },
+  {
+    "id": "demo-dj-2",
+    "theme": "Django",
+    "type": "code",
+    "question": "Étape 2 — Dans ce projet, quelle commande crée une app « cartes » ?",
+    "answer": "python manage.py startapp cartes",
+    "next_card_id": "demo-dj-3"
+  },
+  {
+    "id": "demo-dj-3",
+    "theme": "Django",
+    "type": "code",
+    "question": "Étape 3 — Écris une vue qui renvoie « Bonjour » en texte brut.",
+    "answer": "from django.http import HttpResponse\n\ndef bonjour(request):\n    return HttpResponse('Bonjour')"
+  },
+  {
+    "id": "demo-dj-4",
+    "theme": "Django",
+    "type": "texte",
+    "question": "Pourquoi utiliser les migrations plutôt que modifier la base à la main ?",
+    "answer": "Elles versionnent le schéma avec le code : reproductible sur chaque environnement et réversible."
+  },
+  {
+    "id": "demo-da-1",
+    "theme": "Analyse de données",
+    "type": "code",
+    "question": "Avec pandas, comment afficher les 5 premières lignes d'un DataFrame df ?",
+    "answer": "df.head()"
+  },
+  {
+    "id": "demo-da-2",
+    "theme": "Analyse de données",
+    "type": "code",
+    "question": "Comment calculer la moyenne de « prix » par « categorie » ?",
+    "answer": "df.groupby('categorie')['prix'].mean()"
+  },
+  {
+    "id": "demo-da-3",
+    "theme": "Analyse de données",
+    "type": "texte",
+    "question": "Pourquoi regarder la médiane en plus de la moyenne ?",
+    "answer": "La médiane résiste aux valeurs extrêmes ; un écart fort entre les deux signale une distribution asymétrique."
+  },
+  {
+    "id": "demo-da-4",
+    "theme": "Analyse de données",
+    "type": "texte",
+    "question": "Quelle est la première étape pour mener une analyse de données ?",
+    "answer": "Formuler la question à laquelle l'analyse doit répondre, avant de toucher aux données."
+  }
+]
