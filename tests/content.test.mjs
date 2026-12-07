@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { splitInline, isCommentOnly, uncomment, splitHighlightedLines } from '../web/js/content.js';
+import { splitInline, isCommentOnly, uncomment, splitHighlightedLines } from '../docs/js/content.js';
 
 test('splitInline : extrait le code en ligne entre backticks', () => {
   assert.deepEqual(splitInline('Que renvoie `v.model_dump()` si `v` est un `Verdict` ?'), [
@@ -37,7 +37,7 @@ test('splitHighlightedLines : une ligne par retour, spans refermés puis rouvert
 });
 
 test('splitContent : nom de fichier facultatif dans l\'en-tête du bloc', async () => {
-  const { splitContent } = await import('../web/js/content.js');
+  const { splitContent } = await import('../docs/js/content.js');
   assert.deepEqual(splitContent('Q ?\n```python agent.py\nx = 1\n```'), [
     { kind: 'text', value: 'Q ?' },
     { kind: 'code', value: 'x = 1', file: 'agent.py' },
@@ -47,7 +47,7 @@ test('splitContent : nom de fichier facultatif dans l\'en-tête du bloc', async 
 });
 
 test('indentGuides : un guide par niveau de 4 espaces en tête de ligne', async () => {
-  const { indentGuides } = await import('../web/js/content.js');
+  const { indentGuides } = await import('../docs/js/content.js');
   const g = '<span class="ig">    </span>';
   assert.equal(indentGuides('x = 1'), 'x = 1');
   assert.equal(indentGuides('    x'), `${g}x`);

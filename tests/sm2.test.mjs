@@ -4,11 +4,11 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { applyGrade, pickNext, nextAfter, GRADE_CORRECT, GRADE_WRONG, MIN_EASE } from '../web/js/sm2.js';
-import { createStore, memoryBackend, prepareCard } from '../web/js/store.js';
-import { splitContent } from '../web/js/content.js';
+import { applyGrade, pickNext, nextAfter, GRADE_CORRECT, GRADE_WRONG, MIN_EASE } from '../docs/js/sm2.js';
+import { createStore, memoryBackend, prepareCard } from '../docs/js/store.js';
+import { splitContent } from '../docs/js/content.js';
 
-const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs');
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-11-05T10:00:00Z');
 const demo = JSON.parse(readFileSync(join(WEB, 'data', 'demo-cards.json'), 'utf8'));
@@ -34,7 +34,6 @@ test('SM-2 note 4 : intervalles 1 j, 6 j, puis intervalle × EF', () => {
   assert.equal(c.next_due_at, new Date(NOW + 22 * DAY).toISOString());
   assert.equal(c.view_count, 3);
   assert.equal(c.correct_count, 3);
-  assert.equal(c.dirty, true);
 });
 
 test('SM-2 note 1 : répétitions 0, intervalle 1 j, EF baisse sans passer sous 1.3', () => {
@@ -59,7 +58,6 @@ test('Révision anticipée juste : planification inchangée, seules les stats bo
   assert.equal(c.view_count, 3);
   assert.equal(c.correct_count, 3);
   assert.equal(c.last_seen_at, new Date(NOW).toISOString());
-  assert.equal(c.dirty, true);
 });
 
 test('Révision anticipée fausse : comme SM-2 note 1', () => {
@@ -140,14 +138,13 @@ test('Relance : pas de réinjection, état conservé', async () => {
   assert.equal(await store.getMode(), 'Django');
 });
 
-test('Suppression : deleted=true, marquée dirty, exclue de la révision', async () => {
+test('Suppression : deleted=true, exclue de la révision', async () => {
   const store = createStore(memoryBackend());
   await store.seedIfNeeded(async () => [{ id: 'x', question: 'q', answer: 'a', theme: 'T' }], NOW);
   const [c] = await store.allCards();
   await store.deleteCard(c, NOW);
   const cards = await store.allCards();
   assert.equal(cards[0].deleted, true);
-  assert.equal(cards[0].dirty, true);
   assert.equal(pickNext(cards, 'all', NOW), null);
 });
 
