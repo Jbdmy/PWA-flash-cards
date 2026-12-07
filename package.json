@@ -1,8 +1,10 @@
 {
-  "name": "flashcards-pwa",
+  "name": "flashcards",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/"
+    "start": "python -m http.server 8000 -d docs",
+    "release": "node tools/version.mjs && npm test",
+    "test": "node --test"
   }
 }

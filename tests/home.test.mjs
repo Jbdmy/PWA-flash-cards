@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {
   isDue, dueCount, acquisition, percent, themeSummaries, chainPosition, sessionProgress,
   encouragement, ENCOURAGEMENTS,
-} from '../web/js/home.js';
-import { prepareCard } from '../web/js/store.js';
+} from '../docs/js/home.js';
+import { prepareCard } from '../docs/js/store.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-11-09T10:00:00Z');

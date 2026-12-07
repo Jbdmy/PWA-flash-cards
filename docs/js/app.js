@@ -1,9 +1,9 @@
 import { applyGrade, pickNext, nextAfter, GRADE_CORRECT, GRADE_WRONG } from './sm2.js';
-import { createStore, openIdbBackend } from './store.js';
+import { createStore, openIdbBackend, prepareCard } from './store.js';
 import {
   splitContent, splitInline, isCommentOnly, uncomment, splitHighlightedLines, indentGuides,
 } from './content.js';
-import { api, syncOnce, AuthError } from './sync.js';
+import { parseFile, makeBackup, mergeImport } from './data.js';
 import {
   dueCount, acquisition, percent, themeSummaries, chainPosition, sessionProgress, encouragement,
 } from './home.js';
@@ -17,9 +17,11 @@ const el = {
   question: $('question'), typed: $('typed'), answerBox: $('answer-box'), answer: $('answer'),
   stamp: $('stamp'), del: $('delete'), actions: $('actions'), reveal: $('reveal'), grades: $('grades'),
   wrong: $('wrong'), right: $('right'),
-  accountBtn: $('account-btn'), account: $('account'), authForm: $('auth-form'), email: $('email'),
-  password: $('password'), authError: $('auth-error'), signedIn: $('signed-in'),
-  accountEmail: $('account-email'), syncStatus: $('sync-status'), logout: $('logout'),
+  addBtn: $('add-btn'), dataBtn: $('data-btn'), data: $('data'), dataInfo: $('data-info'), dataStatus: $('data-status'),
+  exportBtn: $('export'), importBtn: $('import'), importFile: $('import-file'),
+  edit: $('edit'), editBtn: $('edit-btn'), editTitle: $('edit-title'), editForm: $('edit-form'), editError: $('edit-error'),
+  editQuestion: $('edit-question'), editAnswer: $('edit-answer'), editTheme: $('edit-theme'), editType: $('edit-type'),
+  themeNames: $('theme-names'),
 };
 
 let store;
@@ -29,12 +31,11 @@ let run = null; // session de révision : { theme, total, bonus, bonusCount, mes
 let current = null;
 let revealed = false;
 let busy = false;
-let session = null; // { token, email } ou null : sans session, aucun appel réseau à l'API
 
 const LONG_QUESTION = 80; // caractères de texte au-delà desquels la question passe en 28 px
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// Toute écriture de cartes (note, suppression, fusion du pull) passe par ce verrou :
+// Toute écriture de cartes (note, suppression, modification, import) passe par ce verrou :
 // `cards` en mémoire reste ainsi aligné sur la base au moment d'écrire.
 let lock = Promise.resolve();
 function exclusive(fn) {
@@ -395,7 +396,6 @@ async function grade(isCorrect) {
       replaceCard(next);
       return next;
     });
-    scheduleSync();
     await flyOut(isCorrect ? 1 : -1);
     if (view !== 'review' || run !== r) return; // session fermée (ou remplacée) pendant l'animation
     advance(nextAfter(cards, graded, r.theme));
@@ -414,7 +414,6 @@ async function removeCurrent() {
     replaceCard(card);
     return card;
   });
-  scheduleSync();
   if (view !== 'review' || run !== r) return;
   advance(pickNext(cards, r.theme, Date.now(), deleted.id));
 }
@@ -483,7 +482,7 @@ el.del.onclick = removeCurrent;
 
 /** Raccourcis de la vue révision : attaché à l'entrée dans la vue, retiré à la sortie. */
 function onReviewKey(e) {
-  if (el.account.open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     closeSession();
@@ -506,163 +505,141 @@ function onReviewKey(e) {
   }
 }
 
-// --- Compte et synchro ---
-// Déclencheurs : démarrage, connexion, retour du réseau, quelques secondes après une note ou une
-// suppression. Une seule synchro à la fois ; un déclencheur pendant une synchro en relance une après.
-const SYNC_DELAY_MS = 3000;
-let syncing = null;
-let syncAgain = false;
-let syncTimer = null;
-let syncState = 'off'; // off | pending | ok | error
-let lastSyncAt = null;
+// --- Ajout et modification d'une carte ---
+let editing = null; // carte modifiée, ou null pour une nouvelle carte
 
-function setSyncState(state) {
-  syncState = state;
-  el.accountBtn.dataset.sync = state;
-  const time = lastSyncAt?.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const labels = {
-    off: 'Non connecté : les cartes restent sur cet appareil.',
-    pending: 'Synchronisation…',
-    ok: time ? `Synchronisé à ${time}.` : 'Synchronisé.',
-    error: 'Hors-ligne : la synchro reprendra au retour du réseau.',
-  };
-  el.syncStatus.textContent = labels[state];
-  el.accountBtn.title = session ? `${session.email} — ${labels[state]}` : 'Compte (non connecté)';
+function openEditor(card) {
+  if (!store || busy) return;
+  editing = card;
+  el.editTitle.textContent = card ? 'Modifier la carte' : 'Nouvelle carte';
+  el.editQuestion.value = card?.question ?? '';
+  el.editAnswer.value = card?.answer ?? '';
+  el.editTheme.value = card?.theme ?? '';
+  el.editType.value = card?.type ?? 'texte';
+  el.editError.hidden = true;
+  el.themeNames.replaceChildren(...themeSummaries(cards).map((t) => {
+    const o = document.createElement('option');
+    o.value = t.theme;
+    return o;
+  }));
+  el.edit.showModal();
 }
 
-function scheduleSync() {
-  if (!session) return;
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(sync, SYNC_DELAY_MS);
-}
+el.addBtn.onclick = () => openEditor(null);
+el.editBtn.onclick = () => { if (current) openEditor(current); };
 
-function sync() {
-  if (!session) return Promise.resolve();
-  if (syncing) {
-    syncAgain = true;
-    return syncing;
-  }
-  syncing = (async () => {
-    do {
-      syncAgain = false;
-      if (!session) break;
-      setSyncState('pending');
-      try {
-        await syncOnce(store, {
-          token: session.token,
-          exclusive: (apply) => exclusive(async () => {
-            const received = await apply();
-            if (received) await refreshAfterPull();
-            return received;
-          }),
-        });
-        lastSyncAt = new Date();
-        setSyncState('ok');
-      } catch (err) {
-        if (err instanceof AuthError) {
-          await signedOut(); // token refusé : données locales intactes
-          break;
-        }
-        console.warn('Synchro reportée', err); // réseau absent ou 5xx : nouvel essai au prochain déclencheur
-        setSyncState('error');
-      }
-    } while (syncAgain);
-  })().finally(() => { syncing = null; });
-  return syncing;
-}
-
-
-/**
- * Après un pull : recharge les cartes et met l'accueil à jour. La session en cours continue,
- * sans changer la carte affichée (même si son contenu a changé).
- */
-async function refreshAfterPull() {
-  cards = await store.allCards();
-  if (current) current = latest(current);
-  renderHome();
-  if (view !== 'review') return;
-  if (!current && !busy) advance(pickNext(cards, run.theme));
-  else renderProgress();
-}
-
-function renderAccount() {
-  const signedIn = Boolean(session);
-  el.authForm.hidden = signedIn;
-  el.signedIn.hidden = !signedIn;
-  el.accountEmail.textContent = session?.email ?? '';
-  el.accountBtn.classList.toggle('signed-in', signedIn);
-  if (!signedIn) setSyncState('off');
-  else if (syncState === 'off') setSyncState('pending');
-  else setSyncState(syncState);
-}
-
-async function signedOut() {
-  session = null;
-  clearTimeout(syncTimer);
-  await store.clearSession();
-  renderAccount();
-}
-
-async function errorMessage(res) {
-  if (res.status === 401) return 'Email ou mot de passe incorrect.';
-  if (res.status === 409) return 'Cet email a déjà un compte : connecte-toi.';
-  try {
-    const { detail } = await res.json();
-    if (typeof detail === 'string') return `${detail}.`;
-  } catch { /* corps non JSON */ }
-  if (res.status === 422) return 'Email invalide ou mot de passe trop court (8 caractères minimum).';
-  return `Erreur du serveur (${res.status}). Réessaie plus tard.`;
-}
-
-async function authenticate(kind) {
-  el.authError.hidden = true;
-  let res = null;
-  try {
-    res = await api(kind, { body: { email: el.email.value, password: el.password.value } });
-  } catch { /* réseau absent */ }
-  if (!res?.ok) {
-    el.authError.textContent = res ? await errorMessage(res) : 'Serveur injoignable : vérifie ta connexion.';
-    el.authError.hidden = false;
-    return;
-  }
-  const { token, email } = await res.json();
-  el.password.value = '';
-  session = { token, email };
-  const wiped = await exclusive(async () => {
-    const switched = await store.openSession(session);
-    if (switched) cards = await store.allCards();
-    return switched;
-  });
-  if (wiped) {
-    // Cartes d'un autre compte effacées : la session en cours n'a plus de sens.
-    if (view === 'review') closeSession();
-    renderHome();
-  }
-  renderAccount();
-  el.account.close();
-  sync();
-}
-
-el.accountBtn.onclick = () => {
-  el.authError.hidden = true;
-  renderAccount();
-  el.account.showModal();
-};
-
-el.authForm.addEventListener('submit', (e) => {
+el.editForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  authenticate(e.submitter?.value === 'register' ? 'register' : 'login');
+  if (busy) return;
+  const target = editing;
+  const raw = {
+    question: el.editQuestion.value.trim(),
+    answer: el.editAnswer.value.trim(),
+    theme: el.editTheme.value.trim(),
+    type: el.editType.value,
+  };
+  busy = true;
+  try {
+    if (!raw.question || !raw.answer || !raw.theme) throw new Error('Remplis la question, la réponse et le sujet.');
+    await exclusive(async () => {
+      const card = target
+        ? { ...latest(target), ...raw, updated_at: new Date().toISOString() }
+        : prepareCard({ ...raw, id: crypto.randomUUID() });
+      await store.saveCard(card);
+      if (target) replaceCard(card);
+      else cards = [...cards, card];
+    });
+    el.edit.close();
+    if (view === 'review' && target && current?.id === target.id) show(latest(target));
+    else renderHome();
+  } catch (err) {
+    el.editError.textContent = err.message;
+    el.editError.hidden = false;
+  } finally {
+    busy = false;
+  }
 });
 
-el.logout.onclick = async () => {
-  const token = session?.token;
-  await signedOut();
-  // Révocation côté serveur au mieux : hors-ligne, la session locale est oubliée quand même.
-  if (token) api('logout', { token }).catch(() => {});
+// --- Mes données : export, import, restauration ---
+
+async function renderData() {
+  const count = plural(cards.filter((c) => !c.deleted).length, 'carte', 'cartes');
+  const last = await store.getLastExport();
+  const when = last ? `Dernier export : ${new Date(last).toLocaleDateString('fr-FR')}.` : 'Jamais exporté.';
+  el.dataInfo.textContent = `${count} sur cet appareil. ${when}`;
+}
+
+const dataStatus = (text) => {
+  el.dataStatus.textContent = text;
+  el.dataStatus.hidden = !text;
 };
 
-window.addEventListener('online', () => sync());
+el.dataBtn.onclick = async () => {
+  if (!store) return;
+  dataStatus('');
+  await renderData();
+  el.data.showModal();
+};
 
+/** Sur mobile, feuille de partage si elle accepte le fichier ; sinon téléchargement. */
+async function saveFile(file) {
+  if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] });
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+el.exportBtn.onclick = async () => {
+  try {
+    const now = new Date();
+    const name = `flashcards-sauvegarde-${now.toISOString().slice(0, 10)}.json`;
+    await saveFile(new File([makeBackup(cards)], name, { type: 'application/json' }));
+    await store.setLastExport(now.toISOString());
+    await renderData();
+    dataStatus(`Export : ${name}`);
+  } catch (err) {
+    if (err.name !== 'AbortError') dataStatus(`Export impossible : ${err.message}`);
+  }
+};
+
+el.importBtn.onclick = () => el.importFile.click();
+
+el.importFile.onchange = async () => {
+  const [file] = el.importFile.files;
+  if (!file) return;
+  try {
+    const parsed = parseFile(await file.text());
+    if (parsed.kind === 'backup') {
+      const incoming = parsed.cards.filter((c) => !c.deleted).length;
+      const here = cards.filter((c) => !c.deleted).length;
+      if (!confirm(`Remplacer les cartes de cet appareil (${here}) et leurs stats par celles de la sauvegarde (${incoming}) ?`)) return;
+      await exclusive(async () => {
+        await store.replaceCards(parsed.cards);
+        cards = await store.allCards();
+      });
+      dataStatus(`${plural(incoming, 'carte restaurée', 'cartes restaurées')}.`);
+    } else {
+      const result = await exclusive(async () => {
+        const merged = mergeImport(cards, parsed.cards);
+        await store.putCards(merged.cards);
+        cards = await store.allCards();
+        return merged;
+      });
+      dataStatus(`${plural(result.added, 'ajoutée', 'ajoutées')}, ${plural(result.updated, 'mise à jour', 'mises à jour')}, ${plural(result.ignored, 'ignorée', 'ignorées')}.`);
+    }
+    renderHome();
+    await renderData();
+  } catch (err) {
+    dataStatus(`Import impossible, rien n'a changé. ${err.message}`);
+  } finally {
+    el.importFile.value = ''; // permet de rechoisir le même fichier
+  }
+};
 
 // Les cartes deviennent dues avec le temps : on rafraîchit l'accueil quand l'app revient au premier plan.
 document.addEventListener('visibilitychange', () => {
@@ -680,18 +657,19 @@ async function init() {
   });
   cards = await store.allCards();
   renderHome();
-  session = await store.getSession();
-  renderAccount();
-  sync();
+  // Demande au navigateur de ne pas effacer les cartes s'il manque de place (il peut refuser).
+  navigator.storage?.persist?.().catch(() => {});
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Service worker non enregistré', err));
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((err) => console.warn('Service worker non enregistré', err));
 }
 
 init().catch((err) => {
   console.error(err);
   el.start.hidden = true;
+  el.addBtn.disabled = true;
+  el.dataBtn.disabled = true;
   el.homeError.textContent = `Impossible de charger les cartes : ${err.message}`;
   el.homeError.hidden = false;
 });

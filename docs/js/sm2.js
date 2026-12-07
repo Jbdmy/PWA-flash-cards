@@ -20,7 +20,6 @@ export function applyGrade(card, grade, now = Date.now()) {
       correct_count: (card.correct_count ?? 0) + 1,
       last_seen_at: iso,
       updated_at: iso,
-      dirty: true,
     };
   }
 
@@ -50,7 +49,6 @@ export function applyGrade(card, grade, now = Date.now()) {
     last_seen_at: iso,
     next_due_at: new Date(now + interval * DAY_MS).toISOString(),
     updated_at: iso,
-    dirty: true,
   };
 }
 

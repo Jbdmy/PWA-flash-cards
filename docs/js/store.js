@@ -23,7 +23,6 @@ export function prepareCard(raw, now = Date.now()) {
     ease_factor: DEFAULT_EASE,
     interval_days: 0,
     repetitions: 0,
-    dirty: false,
   };
 }
 
@@ -32,8 +31,7 @@ export function createStore(backend) {
     allCards: () => backend.getAllCards(),
     saveCard: (card) => backend.putCards([card]),
     putCards: (list) => backend.putCards(list),
-    /** Cartes modifiées localement depuis la dernière synchro. */
-    dirtyCards: async () => (await backend.getAllCards()).filter((c) => c.dirty),
+    replaceCards: (list) => backend.replaceCards(list),
 
     /** Injecte les cartes de démo une seule fois (drapeau `seeded`). Renvoie true si injectées. */
     async seedIfNeeded(loadDemo, now = Date.now()) {
@@ -44,10 +42,10 @@ export function createStore(backend) {
       return true;
     },
 
-    /** Suppression logique : la carte reste en base, marquée pour la future synchro. */
+    /** Suppression logique : la carte reste en base, pour qu'un réimport ne la fasse pas revenir. */
     async deleteCard(card, now = Date.now()) {
       const iso = new Date(now).toISOString();
-      const deleted = { ...card, deleted: true, updated_at: iso, dirty: true };
+      const deleted = { ...card, deleted: true, updated_at: iso };
       await backend.putCards([deleted]);
       return deleted;
     },
@@ -55,30 +53,8 @@ export function createStore(backend) {
     getMode: async () => (await backend.getMeta('mode')) ?? 'all',
     setMode: (mode) => backend.setMeta('mode', mode),
 
-    // --- Compte et synchro ---
-    /** Session `{ token, email }`, ou null hors compte. */
-    getSession: async () => (await backend.getMeta('session')) ?? null,
-    clearSession: () => backend.setMeta('session', null),
-    /** Curseur de pull (`rev` serveur) ; null tant qu'aucune synchro n'a abouti pour ce compte. */
-    getCursor: async () => (await backend.getMeta('cursor')) ?? null,
-    setCursor: (cursor) => backend.setMeta('cursor', cursor),
-
-    /**
-     * Ouvre une session. Les cartes locales appartiennent au dernier compte synchronisé (`owner`) :
-     * si l'on se connecte à un autre compte, elles sont effacées pour ne jamais fuiter vers lui.
-     * Renvoie true si les cartes locales ont été effacées.
-     */
-    async openSession(session) {
-      const owner = (await backend.getMeta('owner')) ?? null;
-      const switched = owner !== null && owner !== session.email;
-      if (switched) {
-        await backend.clearCards();
-        await backend.setMeta('cursor', null);
-      }
-      await backend.setMeta('owner', session.email);
-      await backend.setMeta('session', session);
-      return switched;
-    },
+    getLastExport: async () => (await backend.getMeta('lastExport')) ?? null,
+    setLastExport: (iso) => backend.setMeta('lastExport', iso),
   };
 }
 
@@ -89,7 +65,10 @@ export function memoryBackend() {
   return {
     getAllCards: async () => [...cards.values()].map((c) => ({ ...c })),
     putCards: async (list) => list.forEach((c) => cards.set(c.id, { ...c })),
-    clearCards: async () => cards.clear(),
+    replaceCards: async (list) => {
+      cards.clear();
+      list.forEach((c) => cards.set(c.id, { ...c }));
+    },
     getMeta: async (k) => meta.get(k),
     setMeta: async (k, v) => void meta.set(k, v),
   };
@@ -111,16 +90,21 @@ export async function openIdbBackend() {
   };
   const db = await req(open);
   const tx = (store, mode) => db.transaction(store, mode).objectStore(store);
+  const write = (list, clear) =>
+    new Promise((resolve, reject) => {
+      const t = db.transaction('cards', 'readwrite');
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error ?? new Error('Écriture annulée'));
+      const cards = t.objectStore('cards');
+      if (clear) cards.clear();
+      list.forEach((c) => cards.put(c));
+    });
   return {
     getAllCards: () => req(tx('cards', 'readonly').getAll()),
-    putCards: (list) =>
-      new Promise((resolve, reject) => {
-        const t = db.transaction('cards', 'readwrite');
-        list.forEach((c) => t.objectStore('cards').put(c));
-        t.oncomplete = () => resolve();
-        t.onerror = () => reject(t.error);
-      }),
-    clearCards: () => req(tx('cards', 'readwrite').clear()).then(() => undefined),
+    putCards: (list) => write(list, false),
+    // Une seule transaction : si l'écriture échoue, les anciennes cartes sont intactes.
+    replaceCards: (list) => write(list, true),
     getMeta: (k) => req(tx('meta', 'readonly').get(k)),
     setMeta: (k, v) => req(tx('meta', 'readwrite').put(v, k)).then(() => undefined),
   };
