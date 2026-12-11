@@ -2,7 +2,7 @@
 // Une nouvelle version se télécharge en entier (tout ou rien) et s'active quand l'app a été fermée :
 // deux versions ne se mélangent jamais. VERSION est calculée par `npm run release`.
 
-const VERSION = '5bc2f697ef49';
+const VERSION = '60c3f76e3b7e';
 const PREFIX = 'flashcards-';
 const CACHE = PREFIX + VERSION;
 const APP_SHELL = [

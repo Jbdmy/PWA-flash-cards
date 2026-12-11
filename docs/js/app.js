@@ -14,7 +14,7 @@ const el = {
   themes: $('themes'), noCards: $('no-cards'),
   review: $('review'), close: $('close'), progress: $('progress'), bonus: $('bonus'),
   empty: $('empty'), card: $('card'), theme: $('card-theme'), type: $('card-type'), steps: $('steps'),
-  question: $('question'), typed: $('typed'), answerBox: $('answer-box'), answer: $('answer'),
+  question: $('question'), answerBox: $('answer-box'), answer: $('answer'),
   stamp: $('stamp'), del: $('delete'), actions: $('actions'), reveal: $('reveal'), grades: $('grades'),
   wrong: $('wrong'), right: $('right'),
   addBtn: $('add-btn'), dataBtn: $('data-btn'), data: $('data'), dataInfo: $('data-info'), dataStatus: $('data-status'),
@@ -357,8 +357,6 @@ function show(card) {
   renderQuestion(card);
   renderAnswer(card);
   el.answerBox.hidden = true;
-  el.typed.value = '';
-  el.typed.readOnly = false;
   el.reveal.hidden = false;
   el.grades.hidden = true;
   el.card.scrollTop = 0;
@@ -371,7 +369,6 @@ function reveal() {
   revealed = true;
   el.card.classList.add('revealed');
   el.answerBox.hidden = false;
-  el.typed.readOnly = true;
   el.reveal.hidden = true;
   el.grades.hidden = false;
   if (hadFocus) el.right.focus({ preventScroll: true });

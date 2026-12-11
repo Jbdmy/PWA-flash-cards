@@ -554,30 +554,6 @@ button { cursor: pointer; }
 .hljs-comment, .hljs-quote { color: var(--text-subtle); font-style: italic; }
 .hljs-title, .hljs-function, .hljs-params, .hljs-attr, .hljs-variable, .hljs-meta { color: var(--text-muted); }
 
-/* Champ « Ta réponse » : un bloc de la carte. */
-.typed-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-#typed {
-  width: 100%;
-  min-height: 52px;
-  resize: vertical;
-  padding: 12px 14px;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  font: 400 15px/1.5 var(--font-mono);
-  user-select: text;
-}
-
-#typed::placeholder { color: var(--text-subtle); }
-
-#typed:read-only { border-style: dashed; color: var(--text-muted); }
-
 /* Réponse, en bas de la carte. */
 .answer-box {
   margin-top: auto;
