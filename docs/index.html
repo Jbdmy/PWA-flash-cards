@@ -52,33 +52,26 @@
   <!-- Révision -->
   <section id="review" class="view" aria-label="Révision" hidden>
     <header class="review-head">
-      <button id="close" class="icon-btn" type="button" aria-label="Fermer la session">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <button id="close" class="icon-btn" type="button" aria-label="Retour à l'accueil">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7M6 9.5V20h4v-5h4v5h4V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div id="progress" class="progress" role="img" aria-label=""></div>
+      <span class="review-meta"><span id="card-theme"></span> <span id="card-type"></span></span>
+      <button id="edit-btn" class="icon-btn icon-btn-quiet" type="button" aria-label="Modifier la carte">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </header>
     <p id="bonus" class="bonus" role="status" hidden></p>
 
     <p id="empty" class="muted empty" hidden>Aucune carte à afficher.</p>
 
     <article id="card" class="card" hidden>
-      <span class="deco deco-big" aria-hidden="true"></span>
-      <span class="deco deco-small" aria-hidden="true"></span>
-      <div class="card-head">
-        <span class="theme-dot" aria-hidden="true"></span>
-        <span id="card-theme" class="card-theme"></span>
-        <span id="card-type" class="card-type"></span>
-        <button id="edit-btn" class="icon-btn icon-btn-quiet" type="button" aria-label="Modifier la carte">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button id="delete" class="icon-btn icon-btn-quiet" type="button" aria-label="Supprimer la carte">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
       <div id="steps" class="steps" hidden></div>
-      <div id="question" class="question"></div>
+      <div class="q-panel">
+        <span class="label">Question</span>
+        <div id="question" class="question"></div>
+      </div>
       <div id="answer-box" class="answer-box" hidden>
-        <span class="answer-label">Réponse</span>
         <div id="answer" class="answer"></div>
       </div>
       <div id="stamp" class="stamp" aria-hidden="true"></div>
@@ -110,7 +103,10 @@
         <select id="edit-type"><option value="texte">Texte</option><option value="code">Code</option></select>
       </label>
       <p id="edit-error" class="form-error" role="alert" hidden></p>
-      <div class="dialog-actions"><button type="submit" class="btn btn-primary">Enregistrer</button></div>
+      <div class="dialog-actions">
+        <button id="delete" type="button" class="btn btn-wrong" hidden>Supprimer</button>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
     </form>
     <form method="dialog" class="dialog-close">
       <button type="submit" class="icon-btn" aria-label="Fermer">

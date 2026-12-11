@@ -1,7 +1,7 @@
 import { applyGrade, pickNext, nextAfter, GRADE_CORRECT, GRADE_WRONG } from './sm2.js';
 import { createStore, openIdbBackend, prepareCard } from './store.js';
 import {
-  splitContent, splitInline, isCommentOnly, uncomment, splitHighlightedLines, indentGuides,
+  splitContent, splitInline, isCommentOnly, uncomment, splitHighlightedLines, indentGuides, colorIdentifiers,
 } from './content.js';
 import { parseFile, makeBackup, mergeImport } from './data.js';
 import {
@@ -53,7 +53,7 @@ const normalize = (s) => s.replace(/\r\n?/g, '\n');
 
 function highlight(code) {
   return window.hljs
-    ? window.hljs.highlight(code, { language: 'python', ignoreIllegals: true }).value
+    ? colorIdentifiers(window.hljs.highlight(code, { language: 'python', ignoreIllegals: true }).value)
     : escapeHtml(code);
 }
 
@@ -66,8 +66,8 @@ function textBlock(className, value) {
     for (const seg of splitInline(line)) {
       if (seg.kind === 'inline') {
         const code = document.createElement('code');
-        code.className = 'inline-code';
-        code.textContent = seg.value;
+        code.className = 'inline-code hljs';
+        code.innerHTML = highlight(seg.value);
         p.append(code);
       } else {
         p.append(seg.value);
@@ -81,7 +81,7 @@ function textBlock(className, value) {
  * Bloc de code façon éditeur : onglet avec nom de fichier, gouttière de numéros figée à gauche,
  * guides d'indentation ; les lignes longues défilent horizontalement (pas de retour à la ligne).
  */
-function codeBlock(value, file = 'main.py') {
+function codeBlock(value, file) {
   const lines = splitHighlightedLines(highlight(normalize(value)));
   const win = document.createElement('figure');
   win.className = 'code-window';
@@ -118,7 +118,9 @@ function codeBlock(value, file = 'main.py') {
   });
   pre.append(code);
   scroll.append(pre);
-  win.append(bar, scroll);
+  // L'onglet n'apparaît que si la carte nomme un fichier (```python agent.py).
+  if (file) win.append(bar);
+  win.append(scroll);
   return win;
 }
 
@@ -157,13 +159,13 @@ function renderAnswer(card) {
     // Le code d'abord, puis le texte autour comme commentaire.
     const code = codeSegs.map((s) => {
       const src = normalize(s.value);
-      return !src.includes('\n') && src.length <= BIG_CODE_MAX ? codeLine(src) : codeBlock(src, s.file ?? 'reponse.py');
+      return !src.includes('\n') && src.length <= BIG_CODE_MAX ? codeLine(src) : codeBlock(src, s.file);
     });
     const comments = segs.filter((s) => s.kind === 'text').map((s) => textBlock('comment', s.value));
     el.answer.replaceChildren(...code, ...comments);
   } else {
     el.answer.replaceChildren(
-      ...segs.map((s) => (s.kind === 'code' ? codeBlock(s.value, s.file ?? 'reponse.py') : textBlock('a-text', s.value))),
+      ...segs.map((s) => (s.kind === 'code' ? codeBlock(s.value, s.file) : textBlock('a-text', s.value))),
     );
   }
 }
@@ -349,8 +351,13 @@ function show(card) {
   el.card.hidden = !has;
   el.empty.hidden = has;
   el.actions.hidden = !has;
+  el.editBtn.hidden = !has;
   renderProgress();
-  if (!has) return;
+  if (!has) {
+    el.theme.textContent = '';
+    el.type.textContent = '';
+    return;
+  }
   el.theme.textContent = card.theme;
   el.type.textContent = `· ${card.type || 'texte'}`;
   renderSteps(card);
@@ -475,7 +482,11 @@ el.close.onclick = closeSession;
 el.reveal.onclick = reveal;
 el.right.onclick = () => grade(true);
 el.wrong.onclick = () => grade(false);
-el.del.onclick = removeCurrent;
+// Supprimer est dans la fenêtre de modification, ouverte depuis la carte en cours.
+el.del.onclick = () => {
+  el.edit.close();
+  removeCurrent();
+};
 
 /** Raccourcis de la vue révision : attaché à l'entrée dans la vue, retiré à la sortie. */
 function onReviewKey(e) {
@@ -514,6 +525,7 @@ function openEditor(card) {
   el.editTheme.value = card?.theme ?? '';
   el.editType.value = card?.type ?? 'texte';
   el.editError.hidden = true;
+  el.del.hidden = !(card && view === 'review' && current?.id === card.id);
   el.themeNames.replaceChildren(...themeSummaries(cards).map((t) => {
     const o = document.createElement('option');
     o.value = t.theme;

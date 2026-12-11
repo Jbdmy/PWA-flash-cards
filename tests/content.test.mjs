@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { splitInline, isCommentOnly, uncomment, splitHighlightedLines } from '../docs/js/content.js';
+import { splitInline, isCommentOnly, uncomment, splitHighlightedLines, colorIdentifiers } from '../docs/js/content.js';
 
 test('splitInline : extrait le code en ligne entre backticks', () => {
   assert.deepEqual(splitInline('Que renvoie `v.model_dump()` si `v` est un `Verdict` ?'), [
@@ -53,4 +53,20 @@ test('indentGuides : un guide par niveau de 4 espaces en tête de ligne', async 
   assert.equal(indentGuides('    x'), `${g}x`);
   assert.equal(indentGuides('         x'), `${g}${g} x`);
   assert.equal(indentGuides('  x'), '  x');
+});
+
+test('colorIdentifiers : appels de fonction et variables, sans toucher aux chaînes', () => {
+  const html = 'v = df[<span class="hljs-string">&quot;m&quot;</span>].head(<span class="hljs-number">5</span>)';
+  assert.equal(
+    colorIdentifiers(html),
+    '<span class="hljs-variable">v</span> = <span class="hljs-variable">df</span>[<span class="hljs-string">&quot;m&quot;</span>]'
+      + '.<span class="hljs-title function_ invoke__">head</span>(<span class="hljs-number">5</span>)',
+  );
+  // Les entités HTML (&gt;) restent intactes.
+  assert.equal(colorIdentifiers('a &gt; b'), '<span class="hljs-variable">a</span> &gt; <span class="hljs-variable">b</span>');
+  // Les paramètres sont colorés, pas les commentaires.
+  assert.equal(
+    colorIdentifiers('<span class="hljs-params">df</span><span class="hljs-comment"># df</span>'),
+    '<span class="hljs-params"><span class="hljs-variable">df</span></span><span class="hljs-comment"># df</span>',
+  );
 });
