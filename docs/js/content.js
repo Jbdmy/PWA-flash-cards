@@ -83,3 +83,31 @@ export function splitHighlightedLines(html) {
   lines.push(line);
   return lines;
 }
+
+/**
+ * Complète le HTML de highlight.js pour une coloration façon VS Code : les noms suivis de « ( »
+ * deviennent des appels de fonction, les autres des variables. Seul le texte hors span, ou dans
+ * les paramètres et les {…} des f-strings, est touché (jamais les chaînes ni les commentaires).
+ */
+export function colorIdentifiers(html) {
+  const open = [];
+  let out = '';
+  for (const token of String(html ?? '').split(/(<span[^>]*>|<\/span>)/)) {
+    if (!token) continue;
+    if (token.startsWith('<span')) {
+      open.push(token);
+      out += token;
+    } else if (token === '</span>') {
+      open.pop();
+      out += token;
+    } else if (!open.length || /hljs-(params|subst)/.test(open[open.length - 1])) {
+      out += token.replace(/(&[#\w]+;)|\b([A-Za-z_]\w*)\b(?=(\s*\()?)/g, (m, entity, name, call) => {
+        if (entity) return entity;
+        return call ? `<span class="hljs-title function_ invoke__">${name}</span>` : `<span class="hljs-variable">${name}</span>`;
+      });
+    } else {
+      out += token;
+    }
+  }
+  return out;
+}
